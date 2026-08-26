@@ -553,6 +553,7 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
           key: _stepsKey,
           steps: _getStepsToUse(),
           showCurrentStep: widget.config.showCurrentStep,
+          stepLabelHeight: widget.config.stepLabelHeight,
           onCompleted: () => Future.delayed(
             const Duration(milliseconds: 500),
             () => _takePicture(),
@@ -567,10 +568,7 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
     required Face face,
     required LivenessDetectionStep step,
   }) async {
-    final blinkThreshold =
-        FlutterLivenessDetectionRandomizedPlugin.instance.thresholdConfig
-                .firstWhereOrNull((p0) => p0 is LivenessThresholdBlink)
-            as LivenessThresholdBlink?;
+    final blinkThreshold = _thresholdFor<LivenessThresholdBlink>();
 
     final fallbackProbability = Platform.isAndroid ? 0.0 : 1.0;
     final fallbackThreshold = Platform.isAndroid ? 0.45 : 0.25;
@@ -587,16 +585,14 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
     required Face face,
     required LivenessDetectionStep step,
   }) async {
-    final headTurnThreshold =
-        FlutterLivenessDetectionRandomizedPlugin.instance.thresholdConfig
-                .firstWhereOrNull((p0) => p0 is LivenessThresholdHead)
-            as LivenessThresholdHead?;
+    final headTurnThreshold = _thresholdFor<LivenessThresholdHead>();
     final angle = face.headEulerAngleY ?? 0;
+    final configuredAngle = headTurnThreshold?.rotationAngle.abs();
     // Android devices can report opposite Euler signs for mirrored front
     // previews. The demo only requires a clear horizontal movement.
     final isCompleted = Platform.isAndroid
-        ? angle.abs() > (headTurnThreshold?.rotationAngle.abs() ?? 12.0)
-        : angle > (headTurnThreshold?.rotationAngle ?? 30.0);
+        ? angle.abs() > (configuredAngle ?? 12.0)
+        : angle > (configuredAngle ?? 30.0);
     if (isCompleted) {
       _startProcessing();
       await _completeStep(step: step);
@@ -607,15 +603,13 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
     required Face face,
     required LivenessDetectionStep step,
   }) async {
-    final headTurnThreshold =
-        FlutterLivenessDetectionRandomizedPlugin.instance.thresholdConfig
-                .firstWhereOrNull((p0) => p0 is LivenessThresholdHead)
-            as LivenessThresholdHead?;
+    final headTurnThreshold = _thresholdFor<LivenessThresholdHead>();
     final angle = face.headEulerAngleY ?? 0;
+    final configuredAngle = headTurnThreshold?.rotationAngle.abs();
     // See _handlingTurnRight: accept movement magnitude for the Android demo.
     final isCompleted = Platform.isAndroid
-        ? angle.abs() > (headTurnThreshold?.rotationAngle.abs() ?? 12.0)
-        : angle < (headTurnThreshold?.rotationAngle ?? -30.0);
+        ? angle.abs() > (configuredAngle ?? 12.0)
+        : angle < -(configuredAngle ?? 30.0);
     if (isCompleted) {
       _startProcessing();
       await _completeStep(step: step);
@@ -626,15 +620,13 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
     required Face face,
     required LivenessDetectionStep step,
   }) async {
-    final headTurnThreshold =
-        FlutterLivenessDetectionRandomizedPlugin.instance.thresholdConfig
-                .firstWhereOrNull((p0) => p0 is LivenessThresholdHead)
-            as LivenessThresholdHead?;
+    final headTurnThreshold = _thresholdFor<LivenessThresholdHead>();
     final angle = face.headEulerAngleX ?? 0;
+    final configuredAngle = headTurnThreshold?.rotationAngle.abs();
     // Accept vertical movement magnitude on Android; preserve iOS behavior.
     final isCompleted = Platform.isAndroid
-        ? angle.abs() > (headTurnThreshold?.rotationAngle.abs() ?? 10.0)
-        : angle > (headTurnThreshold?.rotationAngle ?? 20.0);
+        ? angle.abs() > (configuredAngle ?? 10.0)
+        : angle > (configuredAngle ?? 20.0);
     if (isCompleted) {
       _startProcessing();
       await _completeStep(step: step);
@@ -645,15 +637,13 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
     required Face face,
     required LivenessDetectionStep step,
   }) async {
-    final headTurnThreshold =
-        FlutterLivenessDetectionRandomizedPlugin.instance.thresholdConfig
-                .firstWhereOrNull((p0) => p0 is LivenessThresholdHead)
-            as LivenessThresholdHead?;
+    final headTurnThreshold = _thresholdFor<LivenessThresholdHead>();
     final angle = face.headEulerAngleX ?? 0;
+    final configuredAngle = headTurnThreshold?.rotationAngle.abs();
     // Accept vertical movement magnitude on Android; preserve iOS behavior.
     final isCompleted = Platform.isAndroid
-        ? angle.abs() > (headTurnThreshold?.rotationAngle.abs() ?? 10.0)
-        : angle < (headTurnThreshold?.rotationAngle ?? -15.0);
+        ? angle.abs() > (configuredAngle ?? 10.0)
+        : angle < -(configuredAngle ?? 15.0);
     if (isCompleted) {
       _startProcessing();
       await _completeStep(step: step);
@@ -664,10 +654,7 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
     required Face face,
     required LivenessDetectionStep step,
   }) async {
-    final smileThreshold =
-        FlutterLivenessDetectionRandomizedPlugin.instance.thresholdConfig
-                .firstWhereOrNull((p0) => p0 is LivenessThresholdSmile)
-            as LivenessThresholdSmile?;
+    final smileThreshold = _thresholdFor<LivenessThresholdSmile>();
 
     final fallbackProbability = Platform.isAndroid ? 1.0 : 0.0;
     final fallbackThreshold = Platform.isAndroid ? 0.35 : 0.65;
@@ -676,5 +663,16 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
       _startProcessing();
       await _completeStep(step: step);
     }
+  }
+
+  T? _thresholdFor<T extends LivenessDetectionThreshold>() {
+    final configThreshold = widget.config.thresholds?.firstWhereOrNull(
+      (threshold) => threshold is T,
+    );
+    if (configThreshold != null) return configThreshold as T;
+
+    return FlutterLivenessDetectionRandomizedPlugin.instance.thresholdConfig
+            .firstWhereOrNull((threshold) => threshold is T)
+        as T?;
   }
 }

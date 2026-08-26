@@ -72,8 +72,19 @@ final String? response = await FlutterLivenessDetectionRandomizedPlugin.instance
     // UI Settings
     isDarkMode: false, // Dark/light theme
     showCurrentStep: true, // Show step counter
+    stepLabelHeight: 80, // Optional fixed challenge-label height
     isEnableSnackBar: true, // Show result notifications
     shuffleListWithSmileLast: true, // Randomize challenges with smile last
+
+    // Optional detection thresholds. Omitted types keep library defaults.
+    thresholds: [
+      LivenessThresholdBlink(
+        leftEyeProbability: 0.35,
+        rightEyeProbability: 0.35,
+      ),
+      LivenessThresholdHead(rotationAngle: 15),
+      LivenessThresholdSmile(probability: 0.5),
+    ],
     
     // Customization
     useCustomizedLabel: false, // Enable custom labels
@@ -109,6 +120,7 @@ final String? response = await FlutterLivenessDetectionRandomizedPlugin.instance
 ### UI Settings
 - `isDarkMode`: Dark theme mode (default: true)
 - `showCurrentStep`: Show current step number (default: false)
+- `stepLabelHeight`: Fixed challenge-label height. When omitted, the original `screenHeight / 10` sizing is used
 - `isEnableSnackBar`: Show success/failure notifications (default: true)
 - `shuffleListWithSmileLast`: Randomize challenges with smile at end (default: true)
 
@@ -117,9 +129,14 @@ final String? response = await FlutterLivenessDetectionRandomizedPlugin.instance
 - `customizedLabel`: Custom labels for each challenge type
 
 ### Security Features
+- `thresholds`: Optional per-type detection thresholds. Supported values are `LivenessThresholdBlink`, `LivenessThresholdHead`, and `LivenessThresholdSmile`. Any omitted type keeps the existing library/platform default
 - `enableCooldownOnFailure`: Enable cooldown after failed attempts (default: true)
 - `maxFailedAttempts`: Number of failures before cooldown (default: 3)
 - `cooldownMinutes`: Cooldown duration in minutes (default: 10)
+
+`LivenessThresholdHead.rotationAngle` is a positive angle magnitude used for
+all head-turn steps. On Android, the current direction-agnostic behavior is
+preserved; on iOS, the sign is applied according to the requested direction.
 
 ## Cooldown Feature
 The plugin includes an automatic cooldown mechanism to prevent brute force attempts:

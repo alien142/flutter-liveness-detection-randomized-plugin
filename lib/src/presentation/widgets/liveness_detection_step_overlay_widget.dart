@@ -13,6 +13,7 @@ class LivenessDetectionStepOverlayWidget extends StatefulWidget {
   final bool isDarkMode;
   final bool showDurationUiText;
   final int? duration;
+  final double? stepLabelHeight;
   final Function()? onBack;
 
   const LivenessDetectionStepOverlayWidget({
@@ -26,7 +27,8 @@ class LivenessDetectionStepOverlayWidget extends StatefulWidget {
     this.isDarkMode = true,
     this.showDurationUiText = false,
     this.duration,
-    this.onBack
+    this.stepLabelHeight,
+    this.onBack,
   });
 
   @override
@@ -114,9 +116,7 @@ class LivenessDetectionStepOverlayWidgetState
       maxStep: _indicatorMaxStep,
       child: Transform.scale(
         scale: scale,
-        child: Center(
-          child: widget.camera,
-        ),
+        child: Center(child: widget.camera),
       ),
     );
   }
@@ -211,9 +211,10 @@ class LivenessDetectionStepOverlayWidgetState
                         Text(
                           'Hủy',
                           style: TextStyle(
-                              color: widget.isDarkMode
-                                  ? Colors.white
-                                  : Colors.black),
+                            color: widget.isDarkMode
+                                ? Colors.white
+                                : Colors.black,
+                          ),
                         ),
                         Visibility(
                           replacement: const SizedBox.shrink(),
@@ -231,16 +232,19 @@ class LivenessDetectionStepOverlayWidgetState
                         Text(
                           stepCounter,
                           style: TextStyle(
-                              color: widget.isDarkMode
-                                  ? Colors.white
-                                  : Colors.black),
-                        )
+                            color: widget.isDarkMode
+                                ? Colors.white
+                                : Colors.black,
+                          ),
+                        ),
                       ],
                     )
-                  : Text('Hủy',
+                  : Text(
+                      'Hủy',
                       style: TextStyle(
-                          color:
-                              widget.isDarkMode ? Colors.white : Colors.black)),
+                        color: widget.isDarkMode ? Colors.white : Colors.black,
+                      ),
+                    ),
             ),
             _buildBody(),
           ],
@@ -302,21 +306,26 @@ class LivenessDetectionStepOverlayWidgetState
                 )
               : ColorFiltered(
                   colorFilter: ColorFilter.mode(
-                      widget.isFaceDetected ? Colors.green : Colors.black,
-                      BlendMode.modulate),
+                    widget.isFaceDetected ? Colors.green : Colors.black,
+                    BlendMode.modulate,
+                  ),
                   child: LottieBuilder.asset(
                     widget.isFaceDetected
                         ? 'packages/flutter_liveness_detection_randomized_plugin/src/core/assets/face-detected.json'
                         : 'packages/flutter_liveness_detection_randomized_plugin/src/core/assets/face-id-anim.json',
                     height: widget.isFaceDetected ? 32 : 22,
                     width: widget.isFaceDetected ? 32 : 22,
-                  )),
+                  ),
+                ),
         ),
         const SizedBox(width: 16),
         Text(
-          widget.isFaceDetected ? 'Đã xác định được khuôn mặt' : 'Không xác định đuợc khuôn mặt...',
-          style:
-              TextStyle(color: widget.isDarkMode ? Colors.white : Colors.black),
+          widget.isFaceDetected
+              ? 'Đã xác định được khuôn mặt'
+              : 'Không xác định đuợc khuôn mặt...',
+          style: TextStyle(
+            color: widget.isDarkMode ? Colors.white : Colors.black,
+          ),
         ),
       ],
     );
@@ -324,7 +333,7 @@ class LivenessDetectionStepOverlayWidgetState
 
   Widget _buildStepPageView() {
     return SizedBox(
-      height: MediaQuery.of(context).size.height / 10,
+      height: widget.stepLabelHeight ?? MediaQuery.of(context).size.height / 10,
       width: MediaQuery.of(context).size.width,
       child: AbsorbPointer(
         absorbing: true,

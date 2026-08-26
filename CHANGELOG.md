@@ -1,3 +1,10 @@
+# Unreleased
+
+## New Features
+- Added optional `stepLabelHeight` configuration for responsive challenge labels
+- Added optional per-type `thresholds` configuration for blink, head movement, and smile challenges
+- Configuration thresholds take precedence over the legacy singleton threshold list; omitted values preserve existing defaults
+
 # 1.1.0 🚀
 
 ## BREAKING CHANGES

@@ -1,5 +1,6 @@
 import 'package:camera/camera.dart';
 import 'package:flutter_liveness_detection_randomized_plugin/src/models/liveness_detection_label_model.dart';
+import 'package:flutter_liveness_detection_randomized_plugin/src/models/liveness_detection_threshold.dart';
 
 class LivenessDetectionConfig {
   final bool startWithInfoScreen;
@@ -7,6 +8,8 @@ class LivenessDetectionConfig {
   final bool showDurationUiText;
   final bool useCustomizedLabel;
   final LivenessDetectionLabelModel? customizedLabel;
+  final double? stepLabelHeight;
+  final List<LivenessDetectionThreshold>? thresholds;
   final bool isEnableMaxBrightness;
   final int imageQuality;
   final ResolutionPreset cameraResolution;
@@ -25,6 +28,8 @@ class LivenessDetectionConfig {
     this.showDurationUiText = false,
     this.useCustomizedLabel = false,
     this.customizedLabel,
+    this.stepLabelHeight,
+    this.thresholds,
     this.isEnableMaxBrightness = true,
     this.imageQuality = 100,
     this.cameraResolution = ResolutionPreset.high,
@@ -35,8 +40,12 @@ class LivenessDetectionConfig {
     this.shuffleListWithSmileLast = true,
     this.showCurrentStep = false,
     this.isDarkMode = true,
-    this.onBack
+    this.onBack,
   }) : assert(
+         stepLabelHeight == null || stepLabelHeight > 0,
+         'stepLabelHeight must be greater than 0 when provided',
+       ),
+       assert(
          !useCustomizedLabel || customizedLabel != null,
          'customizedLabel must not be null when useCustomizedLabel is true',
        );
