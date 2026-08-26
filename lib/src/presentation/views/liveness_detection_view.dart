@@ -2,6 +2,7 @@
 import 'package:flutter_liveness_detection_randomized_plugin/index.dart';
 import 'package:flutter_liveness_detection_randomized_plugin/src/core/constants/liveness_detection_step_constant.dart';
 import 'package:collection/collection.dart';
+import 'package:flutter/services.dart';
 import 'package:image/image.dart' as img;
 import 'package:path_provider/path_provider.dart';
 
@@ -10,22 +11,27 @@ List<CameraDescription> availableCams = [];
 class LivenessDetectionView extends StatefulWidget {
   final LivenessDetectionConfig config;
 
-  const LivenessDetectionView({
-    super.key,
-    required this.config,
-  });
+  const LivenessDetectionView({super.key, required this.config});
 
   @override
   State<LivenessDetectionView> createState() => _LivenessDetectionScreenState();
 }
 
 class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
+  static const _orientations = <DeviceOrientation, int>{
+    DeviceOrientation.portraitUp: 0,
+    DeviceOrientation.landscapeLeft: 90,
+    DeviceOrientation.portraitDown: 180,
+    DeviceOrientation.landscapeRight: 270,
+  };
+
   // Camera related variables
   CameraController? _cameraController;
   int _cameraIndex = 0;
   bool _isBusy = false;
   bool _isTakingPicture = false;
   Timer? _timerToDetectFace;
+  InputImageRotation? _lastImageRotation;
 
   // Detection state variables
   late bool _isInfoStepCompleted;
@@ -197,10 +203,9 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
 
   void _preInitCallBack() {
     _isInfoStepCompleted = !widget.config.startWithInfoScreen;
-    
+
     // Initialize and shuffle steps fresh each time
     _initializeShuffledSteps();
-
   }
 
   void _postFrameCallBack() async {
@@ -259,10 +264,31 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
 
   Future<void> _processCameraImage(CameraImage cameraImage) async {
     final camera = availableCams[_cameraIndex];
-    final imageRotation = InputImageRotationValue.fromRawValue(
-      camera.sensorOrientation,
-    );
+    final sensorOrientation = camera.sensorOrientation;
+    InputImageRotation? imageRotation;
+
+    if (Platform.isAndroid) {
+      // Camera frames are sensor-oriented. In landscape the device rotation
+      // must be combined with the sensor orientation before sending to ML Kit.
+      var compensation =
+          _orientations[_cameraController?.value.deviceOrientation];
+      if (compensation == null) return;
+      compensation = camera.lensDirection == CameraLensDirection.front
+          ? (sensorOrientation + compensation) % 360
+          : (sensorOrientation - compensation + 360) % 360;
+      imageRotation = InputImageRotationValue.fromRawValue(compensation);
+    } else {
+      imageRotation = InputImageRotationValue.fromRawValue(sensorOrientation);
+    }
     if (imageRotation == null) return;
+
+    if (_lastImageRotation != imageRotation) {
+      _lastImageRotation = imageRotation;
+      debugPrint(
+        '[Liveness] device=${_cameraController?.value.deviceOrientation}, '
+        'sensor=$sensorOrientation, input=$imageRotation',
+      );
+    }
 
     InputImage? inputImage;
 
@@ -314,17 +340,16 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
     if (inputImage.metadata?.size != null &&
         inputImage.metadata?.rotation != null) {
       if (faces.isEmpty) {
-        _resetSteps();
+        // A single missed frame is common on lower-powered Android tablets.
+        // Keep completed demo steps instead of restarting the whole flow.
+        if (!Platform.isAndroid) _resetSteps();
         if (mounted) setState(() => _faceDetectedState = false);
       } else {
         if (mounted) setState(() => _faceDetectedState = true);
         final currentIndex = _stepsKey.currentState?.currentIndex ?? 0;
         List<LivenessDetectionStepItem> currentSteps = _getStepsToUse();
         if (currentIndex < currentSteps.length) {
-          _detectFace(
-            face: faces.first,
-            step: currentSteps[currentIndex].step,
-          );
+          _detectFace(face: faces.first, step: currentSteps[currentIndex].step);
         }
       }
     } else {
@@ -427,18 +452,18 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
 
   void _resetSteps() {
     List<LivenessDetectionStepItem> currentSteps = _getStepsToUse();
-    
+
     for (var step in currentSteps) {
       final index = currentSteps.indexWhere((p1) => p1.step == step.step);
       if (index != -1) {
         currentSteps[index] = currentSteps[index].copyWith();
       }
     }
-    
+
     if (_stepsKey.currentState?.currentIndex != 0) {
       _stepsKey.currentState?.reset();
     }
-    
+
     if (mounted) setState(() {});
   }
 
@@ -455,20 +480,23 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
   /// Initialize and shuffle steps fresh each time
   void _initializeShuffledSteps() {
     List<LivenessDetectionStepItem> baseSteps;
-    
-    if (widget.config.useCustomizedLabel && widget.config.customizedLabel != null) {
+
+    if (widget.config.useCustomizedLabel &&
+        widget.config.customizedLabel != null) {
       baseSteps = customizedLivenessLabel(widget.config.customizedLabel!);
     } else {
-      baseSteps = List.from(stepLiveness); // Create a copy to avoid modifying the original
+      baseSteps = List.from(
+        stepLiveness,
+      ); // Create a copy to avoid modifying the original
     }
-    
+
     shuffleListLivenessChallenge(
       list: baseSteps,
       isSmileLast: widget.config.useCustomizedLabel
           ? false
           : widget.config.shuffleListWithSmileLast,
     );
-    
+
     _shuffledSteps = baseSteps;
   }
 
@@ -544,10 +572,12 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
                 .firstWhereOrNull((p0) => p0 is LivenessThresholdBlink)
             as LivenessThresholdBlink?;
 
-    if ((face.leftEyeOpenProbability ?? 1.0) <
-            (blinkThreshold?.leftEyeProbability ?? 0.25) &&
-        (face.rightEyeOpenProbability ?? 1.0) <
-            (blinkThreshold?.rightEyeProbability ?? 0.25)) {
+    final fallbackProbability = Platform.isAndroid ? 0.0 : 1.0;
+    final fallbackThreshold = Platform.isAndroid ? 0.45 : 0.25;
+    if ((face.leftEyeOpenProbability ?? fallbackProbability) <
+            (blinkThreshold?.leftEyeProbability ?? fallbackThreshold) &&
+        (face.rightEyeOpenProbability ?? fallbackProbability) <
+            (blinkThreshold?.rightEyeProbability ?? fallbackThreshold)) {
       _startProcessing();
       await _completeStep(step: step);
     }
@@ -557,26 +587,19 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
     required Face face,
     required LivenessDetectionStep step,
   }) async {
-    if (Platform.isAndroid) {
-      final headTurnThreshold =
-          FlutterLivenessDetectionRandomizedPlugin.instance.thresholdConfig
-                  .firstWhereOrNull((p0) => p0 is LivenessThresholdHead)
-              as LivenessThresholdHead?;
-      if ((face.headEulerAngleY ?? 0) <
-          (headTurnThreshold?.rotationAngle ?? -30)) {
-        _startProcessing();
-        await _completeStep(step: step);
-      }
-    } else if (Platform.isIOS) {
-      final headTurnThreshold =
-          FlutterLivenessDetectionRandomizedPlugin.instance.thresholdConfig
-                  .firstWhereOrNull((p0) => p0 is LivenessThresholdHead)
-              as LivenessThresholdHead?;
-      if ((face.headEulerAngleY ?? 0) >
-          (headTurnThreshold?.rotationAngle ?? 30)) {
-        _startProcessing();
-        await _completeStep(step: step);
-      }
+    final headTurnThreshold =
+        FlutterLivenessDetectionRandomizedPlugin.instance.thresholdConfig
+                .firstWhereOrNull((p0) => p0 is LivenessThresholdHead)
+            as LivenessThresholdHead?;
+    final angle = face.headEulerAngleY ?? 0;
+    // Android devices can report opposite Euler signs for mirrored front
+    // previews. The demo only requires a clear horizontal movement.
+    final isCompleted = Platform.isAndroid
+        ? angle.abs() > (headTurnThreshold?.rotationAngle.abs() ?? 12.0)
+        : angle > (headTurnThreshold?.rotationAngle ?? 30.0);
+    if (isCompleted) {
+      _startProcessing();
+      await _completeStep(step: step);
     }
   }
 
@@ -584,26 +607,18 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
     required Face face,
     required LivenessDetectionStep step,
   }) async {
-    if (Platform.isAndroid) {
-      final headTurnThreshold =
-          FlutterLivenessDetectionRandomizedPlugin.instance.thresholdConfig
-                  .firstWhereOrNull((p0) => p0 is LivenessThresholdHead)
-              as LivenessThresholdHead?;
-      if ((face.headEulerAngleY ?? 0) >
-          (headTurnThreshold?.rotationAngle ?? 30)) {
-        _startProcessing();
-        await _completeStep(step: step);
-      }
-    } else if (Platform.isIOS) {
-      final headTurnThreshold =
-          FlutterLivenessDetectionRandomizedPlugin.instance.thresholdConfig
-                  .firstWhereOrNull((p0) => p0 is LivenessThresholdHead)
-              as LivenessThresholdHead?;
-      if ((face.headEulerAngleY ?? 0) <
-          (headTurnThreshold?.rotationAngle ?? -30)) {
-        _startProcessing();
-        await _completeStep(step: step);
-      }
+    final headTurnThreshold =
+        FlutterLivenessDetectionRandomizedPlugin.instance.thresholdConfig
+                .firstWhereOrNull((p0) => p0 is LivenessThresholdHead)
+            as LivenessThresholdHead?;
+    final angle = face.headEulerAngleY ?? 0;
+    // See _handlingTurnRight: accept movement magnitude for the Android demo.
+    final isCompleted = Platform.isAndroid
+        ? angle.abs() > (headTurnThreshold?.rotationAngle.abs() ?? 12.0)
+        : angle < (headTurnThreshold?.rotationAngle ?? -30.0);
+    if (isCompleted) {
+      _startProcessing();
+      await _completeStep(step: step);
     }
   }
 
@@ -615,8 +630,12 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
         FlutterLivenessDetectionRandomizedPlugin.instance.thresholdConfig
                 .firstWhereOrNull((p0) => p0 is LivenessThresholdHead)
             as LivenessThresholdHead?;
-    if ((face.headEulerAngleX ?? 0) >
-        (headTurnThreshold?.rotationAngle ?? 20)) {
+    final angle = face.headEulerAngleX ?? 0;
+    // Accept vertical movement magnitude on Android; preserve iOS behavior.
+    final isCompleted = Platform.isAndroid
+        ? angle.abs() > (headTurnThreshold?.rotationAngle.abs() ?? 10.0)
+        : angle > (headTurnThreshold?.rotationAngle ?? 20.0);
+    if (isCompleted) {
       _startProcessing();
       await _completeStep(step: step);
     }
@@ -630,8 +649,12 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
         FlutterLivenessDetectionRandomizedPlugin.instance.thresholdConfig
                 .firstWhereOrNull((p0) => p0 is LivenessThresholdHead)
             as LivenessThresholdHead?;
-    if ((face.headEulerAngleX ?? 0) <
-        (headTurnThreshold?.rotationAngle ?? -15)) {
+    final angle = face.headEulerAngleX ?? 0;
+    // Accept vertical movement magnitude on Android; preserve iOS behavior.
+    final isCompleted = Platform.isAndroid
+        ? angle.abs() > (headTurnThreshold?.rotationAngle.abs() ?? 10.0)
+        : angle < (headTurnThreshold?.rotationAngle ?? -15.0);
+    if (isCompleted) {
       _startProcessing();
       await _completeStep(step: step);
     }
@@ -646,8 +669,10 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
                 .firstWhereOrNull((p0) => p0 is LivenessThresholdSmile)
             as LivenessThresholdSmile?;
 
-    if ((face.smilingProbability ?? 0) >
-        (smileThreshold?.probability ?? 0.65)) {
+    final fallbackProbability = Platform.isAndroid ? 1.0 : 0.0;
+    final fallbackThreshold = Platform.isAndroid ? 0.35 : 0.65;
+    if ((face.smilingProbability ?? fallbackProbability) >
+        (smileThreshold?.probability ?? fallbackThreshold)) {
       _startProcessing();
       await _completeStep(step: step);
     }

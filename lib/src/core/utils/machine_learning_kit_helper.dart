@@ -7,27 +7,26 @@ class MachineLearningKitHelper {
 
   final FaceDetector faceDetector = FaceDetector(
     options: FaceDetectorOptions(
-      enableContours: true,
+      enableContours: Platform.isIOS,
       enableClassification: true,
-      enableLandmarks: true,
-      enableTracking: true,
-      performanceMode: FaceDetectorMode.accurate,
+      enableLandmarks: Platform.isIOS,
+      enableTracking: Platform.isIOS,
+      performanceMode: Platform.isAndroid
+          ? FaceDetectorMode.fast
+          : FaceDetectorMode.accurate,
     ),
   );
 
   Future<List<Face>> processInputImage(InputImage imgFile) async {
-    const maxAttempts = 3;
+    final maxAttempts = Platform.isAndroid ? 1 : 3;
 
     for (var attempt = 0; attempt < maxAttempts; attempt++) {
       try {
-        final List<Face> faces = await faceDetector.processImage(imgFile);
-        if (faces.isNotEmpty) return faces;
+        final faces = await faceDetector.processImage(imgFile);
+        if (faces.isNotEmpty || Platform.isAndroid) return faces;
       } catch (e) {
         debugPrint('Face detection error (attempt ${attempt + 1}): $e');
-        if (e.toString().contains('InputImageConverterError') ||
-            e.toString().contains('ImageFormat is not supported')) {
-          return [];
-        }
+        return [];
       }
     }
 
