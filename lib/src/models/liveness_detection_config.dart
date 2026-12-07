@@ -32,7 +32,7 @@ class LivenessDetectionConfig {
     this.thresholds,
     this.isEnableMaxBrightness = true,
     this.imageQuality = 100,
-    this.cameraResolution = ResolutionPreset.high,
+    this.cameraResolution = ResolutionPreset.max,
     this.enableCooldownOnFailure = true,
     this.maxFailedAttempts = 3,
     this.cooldownMinutes = 10,

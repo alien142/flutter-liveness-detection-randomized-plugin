@@ -99,7 +99,7 @@ class _HomeViewState extends State<HomeView> {
       case 1:
         return 'Random shuffle: No smile priority';
       case 2:
-        return 'Dark mode + High resolution + No info';
+        return 'Dark mode + Max resolution + No info';
       case 3:
         return 'Custom labels: All steps with Indonesian';
       case 4:
@@ -119,7 +119,7 @@ class _HomeViewState extends State<HomeView> {
     switch (livenessScenario) {
       case 0: // Default scenario
         return LivenessDetectionConfig(
-          cameraResolution: ResolutionPreset.medium,
+          cameraResolution: ResolutionPreset.max,
           imageQuality: 100,
           isEnableMaxBrightness: true,
           durationLivenessVerify: 45,
@@ -134,7 +134,7 @@ class _HomeViewState extends State<HomeView> {
         );
       case 1: // Random shuffle
         return LivenessDetectionConfig(
-          cameraResolution: ResolutionPreset.medium,
+          cameraResolution: ResolutionPreset.max,
           imageQuality: 85,
           isEnableMaxBrightness: true,
           durationLivenessVerify: 30,
@@ -147,9 +147,9 @@ class _HomeViewState extends State<HomeView> {
           isDarkMode: false,
           showCurrentStep: true,
         );
-      case 2: // Dark mode + High res
+      case 2: // Dark mode + Max resolution
         return LivenessDetectionConfig(
-          cameraResolution: ResolutionPreset.high,
+          cameraResolution: ResolutionPreset.max,
           imageQuality: 100,
           isEnableMaxBrightness: true,
           durationLivenessVerify: 60,
@@ -164,7 +164,7 @@ class _HomeViewState extends State<HomeView> {
         );
       case 3: // Custom labels Indonesian
         return LivenessDetectionConfig(
-          cameraResolution: ResolutionPreset.medium,
+          cameraResolution: ResolutionPreset.max,
           imageQuality: 90,
           isEnableMaxBrightness: true,
           durationLivenessVerify: 45,
@@ -187,7 +187,7 @@ class _HomeViewState extends State<HomeView> {
         );
       case 4: // Skip some steps
         return LivenessDetectionConfig(
-          cameraResolution: ResolutionPreset.low,
+          cameraResolution: ResolutionPreset.max,
           imageQuality: 70,
           isEnableMaxBrightness: true,
           durationLivenessVerify: 30,
@@ -210,7 +210,7 @@ class _HomeViewState extends State<HomeView> {
         );
       case 5: // Low quality + Timer + Cooldown
         return LivenessDetectionConfig(
-          cameraResolution: ResolutionPreset.low,
+          cameraResolution: ResolutionPreset.max,
           imageQuality: 50,
           isEnableMaxBrightness: true,
           durationLivenessVerify: 20,
@@ -227,7 +227,7 @@ class _HomeViewState extends State<HomeView> {
         );
       case 6: // Minimal features
         return LivenessDetectionConfig(
-          cameraResolution: ResolutionPreset.medium,
+          cameraResolution: ResolutionPreset.max,
           imageQuality: 80,
           isEnableMaxBrightness: false,
           durationLivenessVerify: 40,
@@ -242,7 +242,7 @@ class _HomeViewState extends State<HomeView> {
         );
       case 7: // All features enabled
         return LivenessDetectionConfig(
-          cameraResolution: ResolutionPreset.high,
+          cameraResolution: ResolutionPreset.max,
           imageQuality: 95,
           isEnableMaxBrightness: true,
           durationLivenessVerify: 50,

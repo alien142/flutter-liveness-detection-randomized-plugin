@@ -60,7 +60,7 @@ final String? response = await FlutterLivenessDetectionRandomizedPlugin.instance
   context: context,
   config: LivenessDetectionConfig(
     // Camera & Image Settings
-    cameraResolution: ResolutionPreset.medium, // Camera resolution
+    cameraResolution: ResolutionPreset.max, // Camera resolution
     imageQuality: 100, // Image quality (0-100)
     isEnableMaxBrightness: true, // Auto brightness adjustment
     
@@ -108,7 +108,7 @@ final String? response = await FlutterLivenessDetectionRandomizedPlugin.instance
 ## Configuration Parameters 📋
 
 ### Camera & Image Settings
-- `cameraResolution`: Camera quality (ResolutionPreset.low/medium/high)
+- `cameraResolution`: Camera resolution (default is `ResolutionPreset.max`)
 - `imageQuality`: Output image quality 0-100 (default: 100)
 - `isEnableMaxBrightness`: Auto brightness adjustment (default: true)
 
@@ -231,11 +231,11 @@ LivenessDetectionConfig(
 )
 ```
 
-### Scenario 3: Dark Mode + High Resolution
+### Scenario 3: Dark Mode + Max Resolution
 ```dart
 LivenessDetectionConfig(
   isDarkMode: true,
-  cameraResolution: ResolutionPreset.high,
+  cameraResolution: ResolutionPreset.max,
   durationLivenessVerify: 60,
 )
 ```
@@ -290,7 +290,7 @@ LivenessDetectionConfig(
 ```dart
 LivenessDetectionConfig(
   isDarkMode: true,
-  cameraResolution: ResolutionPreset.high,
+  cameraResolution: ResolutionPreset.max,
   showDurationUiText: true,
   enableCooldownOnFailure: true,
   useCustomizedLabel: true,
