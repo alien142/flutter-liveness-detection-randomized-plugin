@@ -2,7 +2,6 @@
 import 'package:flutter_liveness_detection_randomized_plugin/index.dart';
 import 'package:flutter_liveness_detection_randomized_plugin/src/core/constants/liveness_detection_step_constant.dart';
 import 'package:collection/collection.dart';
-import 'package:flutter/services.dart';
 import 'package:image/image.dart' as img;
 import 'package:path_provider/path_provider.dart';
 
@@ -18,12 +17,7 @@ class LivenessDetectionView extends StatefulWidget {
 }
 
 class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
-  static const _orientations = <DeviceOrientation, int>{
-    DeviceOrientation.portraitUp: 0,
-    DeviceOrientation.landscapeLeft: 90,
-    DeviceOrientation.portraitDown: 180,
-    DeviceOrientation.landscapeRight: 270,
-  };
+  static const _faceLossDelay = Duration(milliseconds: 500);
 
   // Camera related variables
   CameraController? _cameraController;
@@ -37,6 +31,7 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
   late bool _isInfoStepCompleted;
   bool _isProcessingStep = false;
   bool _faceDetectedState = false;
+  final Stopwatch _faceMissingDuration = Stopwatch();
   List<LivenessDetectionStepItem> _shuffledSteps = [];
 
   // Steps related variables
@@ -263,30 +258,46 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
   }
 
   Future<void> _processCameraImage(CameraImage cameraImage) async {
+    if (_isBusy || !mounted) return;
+    _isBusy = true;
+    try {
+      final inputImage = await _inputImageFromCameraImage(cameraImage);
+      if (inputImage != null && mounted) {
+        await _processImage(inputImage);
+      }
+    } finally {
+      _isBusy = false;
+    }
+  }
+
+  Future<InputImage?> _inputImageFromCameraImage(
+    CameraImage cameraImage,
+  ) async {
     final camera = availableCams[_cameraIndex];
     final sensorOrientation = camera.sensorOrientation;
     InputImageRotation? imageRotation;
 
+    int? displayRotation;
     if (Platform.isAndroid) {
-      // Camera frames are sensor-oriented. In landscape the device rotation
-      // must be combined with the sensor orientation before sending to ML Kit.
-      var compensation =
-          _orientations[_cameraController?.value.deviceOrientation];
-      if (compensation == null) return;
-      compensation = camera.lensDirection == CameraLensDirection.front
-          ? (sensorOrientation + compensation) % 360
-          : (sensorOrientation - compensation + 360) % 360;
+      // A tablet's natural orientation can be landscape at display rotation 0.
+      displayRotation =
+          await MethodChannelFlutterLivenessDetectionRandomizedPlugin.getAndroidDisplayRotation();
+      if (displayRotation == null) return null;
+      final compensation = camera.lensDirection == CameraLensDirection.front
+          ? (sensorOrientation + displayRotation) % 360
+          : (sensorOrientation - displayRotation + 360) % 360;
       imageRotation = InputImageRotationValue.fromRawValue(compensation);
     } else {
       imageRotation = InputImageRotationValue.fromRawValue(sensorOrientation);
     }
-    if (imageRotation == null) return;
+    if (imageRotation == null) return null;
 
     if (_lastImageRotation != imageRotation) {
       _lastImageRotation = imageRotation;
       debugPrint(
         '[Liveness] device=${_cameraController?.value.deviceOrientation}, '
-        'sensor=$sensorOrientation, input=$imageRotation',
+        'display=$displayRotation, sensor=$sensorOrientation, '
+        'input=$imageRotation, size=${cameraImage.width}x${cameraImage.height}',
       );
     }
 
@@ -324,28 +335,23 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
       }
     }
 
-    if (inputImage != null) {
-      _processImage(inputImage);
-    }
+    return inputImage;
   }
 
   Future<void> _processImage(InputImage inputImage) async {
-    if (_isBusy) return;
-    _isBusy = true;
-
     final faces = await MachineLearningKitHelper.instance.processInputImage(
       inputImage,
     );
+    if (!mounted) return;
 
     if (inputImage.metadata?.size != null &&
         inputImage.metadata?.rotation != null) {
+      _updateFaceDetectedState(faces.isNotEmpty);
       if (faces.isEmpty) {
         // A single missed frame is common on lower-powered Android tablets.
         // Keep completed demo steps instead of restarting the whole flow.
         if (!Platform.isAndroid) _resetSteps();
-        if (mounted) setState(() => _faceDetectedState = false);
       } else {
-        if (mounted) setState(() => _faceDetectedState = true);
         final currentIndex = _stepsKey.currentState?.currentIndex ?? 0;
         List<LivenessDetectionStepItem> currentSteps = _getStepsToUse();
         if (currentIndex < currentSteps.length) {
@@ -355,9 +361,23 @@ class _LivenessDetectionScreenState extends State<LivenessDetectionView> {
     } else {
       _resetSteps();
     }
+  }
 
-    _isBusy = false;
-    if (mounted) setState(() {});
+  void _updateFaceDetectedState(bool hasFace) {
+    if (hasFace) {
+      _faceMissingDuration
+        ..stop()
+        ..reset();
+    } else if (_faceDetectedState) {
+      // Wait for a later missed frame before showing that the face is gone.
+      _faceMissingDuration.start();
+      if (_faceMissingDuration.elapsed < _faceLossDelay) return;
+      _faceMissingDuration.stop();
+    }
+
+    if (_faceDetectedState != hasFace) {
+      setState(() => _faceDetectedState = hasFace);
+    }
   }
 
   void _detectFace({
